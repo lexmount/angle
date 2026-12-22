@@ -20,7 +20,8 @@ jobs:
         include:
           - runner: ubuntu-22.04
           - runner: ubuntu-24.04-arm
-          - runner: ubuntu-24.04
+          # Keep the armhf sysroot compatible with Moli's Debian 12 release builds.
+          - runner: ubuntu-22.04
             cross: armv7
           - runner: windows-2022
           - runner: windows-2022
@@ -41,7 +42,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++-12 libglib2.0-dev
           if [[ "${{ matrix.cross }}" == armv7 ]]; then
-            sudo apt-get install -y --no-install-recommends g++-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+            sudo apt-get install -y --no-install-recommends g++-12-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+            # GN invokes the unversioned cross tools by name.
+            mkdir -p "$RUNNER_TEMP/armhf-bin"
+            for tool in gcc g++; do
+              ln -s "/usr/bin/arm-linux-gnueabihf-$tool-12" "$RUNNER_TEMP/armhf-bin/arm-linux-gnueabihf-$tool"
+            done
+            echo "$RUNNER_TEMP/armhf-bin" >> "$GITHUB_PATH"
           fi
       - name: Select Xcode with Metal tools
         if: runner.os == 'macOS'
