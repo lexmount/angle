@@ -53,7 +53,10 @@ def prepare():
         "generate_location_tags = false\ncheckout_angle_mesa = false\n"
         "checkout_angle_internal = false\ncheckout_angle_restricted_traces = false\n"
     )
-    subprocess.run([sys.executable, "build/util/lastchange.py", "-o", "build/util/LASTCHANGE"], check=True)
+    # GN computes the PE timestamp from this file on Windows.
+    Path("build/util/LASTCHANGE.committime").write_bytes(
+        subprocess.check_output(["git", "log", "-1", "--format=%ct"])
+    )
     args = Path("moli/args.gn").read_text()
     if sys.platform == "linux":
         args += "is_clang = false\n"
