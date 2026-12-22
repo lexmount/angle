@@ -10,6 +10,9 @@ if (angle_use_wayland) {
 }
 
 declare_args() {
+  # Relative to the executable. Leave empty to build SwiftShader in-tree.
+  angle_external_swiftshader_icd = ""
+
   angle_use_custom_libvulkan = !is_android && !is_fuchsia
 
   # On real CrOS devices, we should use the system Vulkan loader. On the
@@ -73,7 +76,11 @@ if (angle_enable_vulkan || angle_build_vulkan_system_info) {
 
     data_deps = []
 
-    if (angle_enable_swiftshader) {
+    if (angle_enable_swiftshader && angle_external_swiftshader_icd != "") {
+      defines += [
+        "ANGLE_VK_SWIFTSHADER_ICD_JSON=\"$angle_external_swiftshader_icd\"",
+      ]
+    } else if (angle_enable_swiftshader) {
       import("$swiftshader_dir/src/Vulkan/vulkan.gni")
       _sws_icd = "./$swiftshader_icd_file_name"
       if (is_win) {

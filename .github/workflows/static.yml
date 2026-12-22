@@ -1,0 +1,45 @@
+name: Static ANGLE
+
+on:
+  push:
+    branches: [moli/chromium-145]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04-arm, windows-2022, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Set up Linux compiler
+        if: runner.os == 'Linux'
+        run: |
+          echo CC=gcc-12 >> "$GITHUB_ENV"
+          echo CXX=g++-12 >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-12
+      - name: Select Xcode with Metal tools
+        if: runner.os == 'macOS'
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+      - run: python3 -m pip install --target out/python ninja==1.13.0
+      - name: Build EGL and GLES
+        shell: bash
+        run: |
+          export PYTHONPATH="$PWD/out/python"
+          export PATH="$PWD/out/python/bin:$PWD/out/python/Scripts:$PATH"
+          python3 moli/build.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: moli-angle-${{ matrix.runner }}
+          path: dist/*
+          compression-level: 0
+          if-no-files-found: error
