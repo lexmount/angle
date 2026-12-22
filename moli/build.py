@@ -67,6 +67,15 @@ def prepare():
         args += 'use_system_xcode = true\nmac_deployment_target = "13.0"\n'
     if os.name == "nt":
         os.environ["DEPOT_TOOLS_WIN_TOOLCHAIN"] = "0"
+        # The Vulkan loader has a Windows resource. Follow the rc_win hook in DEPS.
+        rc = Path("build/toolchain/win/rc/win/rc.exe")
+        key = rc.with_suffix(".exe.sha1").read_text().strip()
+        url = f"https://storage.googleapis.com/chromium-browser-clang/rc/{key}"
+        with urllib.request.urlopen(url, timeout=120) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != "903769d98df8a005c79d52d7089fe34f23c0b7ada4cd0c42b6063526a5593e6a":
+            raise ValueError("Resource compiler checksum mismatch")
+        rc.write_bytes(data)
         # Cargo's MSVC target links the dynamic CRT by default.
         config = Path("build/config/BUILDCONFIG.gn")
         config.write_text(config.read_text().replace("win:default_crt", "win:dynamic_crt"))
@@ -77,7 +86,7 @@ def package(host):
     archive = OUT / "obj" / ("moli_angle.lib" if os.name == "nt" else "libmoli_angle.a")
     dist = Path("dist")
     dist.mkdir(exist_ok=True)
-    with archive.open("rb") as src, gzip.open(dist / f"moli-angle-{host}.gz", "wb") as dst:
+    with archive.open("rb") as src, gzip.GzipFile(dist / f"moli-angle-{host}.gz", "wb", mtime=0) as dst:
         shutil.copyfileobj(src, dst)
     with (dist / "NOTICE.txt").open("wb") as dst:
         for directory in [".", "src/common/third_party/xxhash", *SUBMODULES]:
