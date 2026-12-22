@@ -30,7 +30,7 @@ jobs:
           echo CC=gcc-12 >> "$GITHUB_ENV"
           echo CXX=g++-12 >> "$GITHUB_ENV"
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-12
+          sudo apt-get install -y --no-install-recommends g++-12 libglib2.0-dev
       - name: Select Xcode with Metal tools
         if: runner.os == 'macOS'
         run: sudo xcode-select -s /Applications/Xcode_16.4.app
