@@ -1,5 +1,6 @@
-"""Build the native moli-angle archive from the checked-out ANGLE revision."""
+"""Build a moli-angle archive from the checked-out ANGLE revision."""
 
+import argparse
 import gzip
 import hashlib
 import io
@@ -46,7 +47,7 @@ def fetch_gn(host):
     return gn
 
 
-def prepare():
+def prepare(target_cpu):
     subprocess.run(["git", "submodule", "update", "--init", "--depth", "1",
                     "--jobs", "6", "--", *SUBMODULES], check=True)
     Path("build/config/gclient_args.gni").write_text(
@@ -58,6 +59,8 @@ def prepare():
         subprocess.check_output(["git", "log", "-1", "--format=%ct"])
     )
     args = Path("moli/args.gn").read_text()
+    if target_cpu:
+        args += f'target_cpu = "{target_cpu}"\n'
     if sys.platform == "linux":
         args += "is_clang = false\n"
     else:
@@ -82,11 +85,11 @@ def prepare():
     (OUT / "args.gn").write_text(args)
 
 
-def package(host):
+def package(target):
     archive = OUT / "obj" / ("moli_angle.lib" if os.name == "nt" else "libmoli_angle.a")
     dist = Path("dist")
     dist.mkdir(exist_ok=True)
-    with archive.open("rb") as src, gzip.GzipFile(dist / f"moli-angle-{host}.gz", "wb", mtime=0) as dst:
+    with archive.open("rb") as src, gzip.GzipFile(dist / f"moli-angle-{target}.gz", "wb", mtime=0) as dst:
         shutil.copyfileobj(src, dst)
     with (dist / "NOTICE.txt").open("wb") as dst:
         for directory in [".", "src/common/third_party/xxhash", *SUBMODULES]:
@@ -101,9 +104,15 @@ def main():
     machine = {"x86_64": "amd64", "amd64": "amd64", "arm64": "arm64",
                "aarch64": "arm64"}[platform.machine().lower()]
     host = f"{system}-{machine}"
+    # GN and the compiler run on the host. Only the archive uses the target ABI.
+    cross = {"linux-amd64": {"armv7": "arm"}, "windows-amd64": {"arm64": "arm64"}}
+    targets = cross.get(host, {})
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arch", choices=targets, help="cross-compile for this architecture")
+    arch = parser.parse_args().arch
     OUT.mkdir(parents=True, exist_ok=True)
     gn = fetch_gn(host)
-    prepare()
+    prepare(targets.get(arch))
     subprocess.run([gn, "gen", OUT], check=True)
     target = json.loads(subprocess.check_output(
         [gn, "desc", OUT, "//:moli_angle", "--format=json"]
@@ -112,7 +121,7 @@ def main():
         print(prop, target.get(prop, []), flush=True)
     subprocess.run(["ninja", "-C", OUT, "-j", str(min(24, os.cpu_count() or 2)),
                     "moli_angle"], check=True)
-    package(host)
+    package(f"{system}-{arch or machine}")
 
 
 if __name__ == "__main__":
