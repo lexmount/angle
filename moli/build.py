@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import io
+import json
 import os
 import platform
 from pathlib import Path
@@ -23,11 +24,11 @@ GN_SHA256 = {
 }
 SUBMODULES = """
 build buildtools testing tools/clang tools/rust tools/win
-third_party/abseil-cpp third_party/libdrm/src third_party/spirv-headers/src
+third_party/jsoncpp third_party/abseil-cpp third_party/libdrm/src third_party/spirv-headers/src
 third_party/spirv-tools/src third_party/vulkan-deps third_party/vulkan-headers/src
 third_party/vulkan-loader/src third_party/vulkan-tools/src
 third_party/vulkan-utility-libraries/src third_party/vulkan_memory_allocator
-third_party/zlib
+third_party/zlib third_party/spirv-cross/src
 """.split()
 OUT = Path("out/Moli")
 
@@ -52,6 +53,7 @@ def prepare():
         "generate_location_tags = false\ncheckout_angle_mesa = false\n"
         "checkout_angle_internal = false\ncheckout_angle_restricted_traces = false\n"
     )
+    subprocess.run([sys.executable, "build/util/lastchange.py", "-o", "build/util/LASTCHANGE"], check=True)
     args = Path("moli/args.gn").read_text()
     if sys.platform == "linux":
         args += "is_clang = false\n"
@@ -91,8 +93,11 @@ def main():
     gn = fetch_gn(host)
     prepare()
     subprocess.run([gn, "gen", OUT], check=True)
-    for prop in ["libs", "frameworks"]:
-        subprocess.run([gn, "desc", OUT, "//:moli_angle", prop], check=True)
+    target = json.loads(subprocess.check_output(
+        [gn, "desc", OUT, "//:moli_angle", "--format=json"]
+    ))["//:moli_angle"]
+    for prop in ["libs", "frameworks", "outputs"]:
+        print(prop, target.get(prop, []), flush=True)
     subprocess.run(["ninja", "-C", OUT, "-j", str(min(24, os.cpu_count() or 2)),
                     "moli_angle"], check=True)
     package(host)
